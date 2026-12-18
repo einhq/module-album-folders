@@ -139,7 +139,7 @@ Deno.test({ name: 'album folders', sanitizeResources: false, sanitizeOps: false 
     });
 
     await t.step('private media is never linked, and what is made private leaves at the next pass, a private album with its folder', async () => {
-      const makePrivate = (path: string) => cmd.shouldSucceed(`share-set --group hidden --mode 0070 -b --drop-links --pin ${path}`);
+      const makePrivate = (path: string) => cmd.shouldSucceed(`access-set --group hidden --mode 0070 -b --drop-links --pin ${path}`);
       await cmd.shouldSucceed('group-create hidden --gid 7501 --private');
       await mkmedia(`${ALBUMS_ROOT}/travel/rome/files/f.jpg`);
       await mkmedia(`${ALBUMS_ROOT}/travel/rome/files/g.jpg`);
@@ -165,7 +165,7 @@ Deno.test({ name: 'album folders', sanitizeResources: false, sanitizeOps: false 
       await mkmedia(`${ALBUMS_ROOT}/diary/spring/i.jpg`);
       await sync();
       assertEquals(await names(join(root, 'diary/spring')), ['i.jpg']);
-      await cmd.shouldSucceed(`share-set --group hidden --mode 0070 -b --drop-links --pin --no-recursive ${ALBUMS_ROOT}/diary`);
+      await cmd.shouldSucceed(`access-set --group hidden --mode 0070 -b --drop-links --pin --no-recursive ${ALBUMS_ROOT}/diary`);
       await sync();
       assert(!(await exists(join(root, 'diary'))));
     });
