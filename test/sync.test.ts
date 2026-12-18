@@ -2,7 +2,8 @@
  * `album-folders sync` against a file store on disk: each album a read-only folder, each member a
  * hard link to its stored file, following members added, removed and deleted and albums moved;
  * media whose stored file is a link to an original elsewhere, or whose bytes are not on the disk
- * tier, left out; a folder that is not the album folders, and a pass that would empty most of
+ * tier, left out; private media and private albums never on disk, what is made private taken out
+ * at the next pass; a folder that is not the album folders, and a pass that would empty most of
  * them, refused.
  */
 
@@ -135,6 +136,38 @@ Deno.test({ name: 'album folders', sanitizeResources: false, sanitizeOps: false 
       assert(!(await exists(ghost)));
       // The empty album keeps its folder.
       assert(await exists(join(root, 'empty')));
+    });
+
+    await t.step('private media is never linked, and what is made private leaves at the next pass, a private album with its folder', async () => {
+      const makePrivate = (path: string) => cmd.shouldSucceed(`share-set --group hidden --mode 0070 -b --drop-links --pin ${path}`);
+      await cmd.shouldSucceed('group-create hidden --gid 7501 --private');
+      await mkmedia(`${ALBUMS_ROOT}/travel/rome/files/f.jpg`);
+      await mkmedia(`${ALBUMS_ROOT}/travel/rome/files/g.jpg`);
+      await makePrivate(`${ALBUMS_ROOT}/travel/rome/files/g.jpg`);
+      assertEquals((await sync()).linked, 1);
+      assertEquals(await names(join(root, 'travel/rome')), ['c.jpg', 'f.jpg']);
+
+      await makePrivate(`${ALBUMS_ROOT}/travel/rome/files/f.jpg`);
+      assertEquals((await sync()).removed, 1);
+      assertEquals(await names(join(root, 'travel/rome')), ['c.jpg']);
+
+      await vfs.create(ADMIN_ACCESS, 'album', ALBUMS_ROOT, 'secret', { attrs: { name: 'Secret' } });
+      await mkmedia(`${ALBUMS_ROOT}/secret/h.jpg`);
+      await sync();
+      assertEquals(await names(join(root, 'secret')), ['h.jpg']);
+      await makePrivate(`${ALBUMS_ROOT}/secret`);
+      await sync();
+      assert(!(await exists(join(root, 'secret'))));
+
+      // An album made private alone hides the albums in it, whose own mode is unchanged.
+      await vfs.create(ADMIN_ACCESS, 'album', ALBUMS_ROOT, 'diary', { attrs: { name: 'Diary' } });
+      await vfs.create(ADMIN_ACCESS, 'album', `${ALBUMS_ROOT}/diary`, 'spring', { attrs: { name: 'Spring' } });
+      await mkmedia(`${ALBUMS_ROOT}/diary/spring/i.jpg`);
+      await sync();
+      assertEquals(await names(join(root, 'diary/spring')), ['i.jpg']);
+      await cmd.shouldSucceed(`share-set --group hidden --mode 0070 -b --drop-links --pin --no-recursive ${ALBUMS_ROOT}/diary`);
+      await sync();
+      assert(!(await exists(join(root, 'diary'))));
     });
 
     await t.step('a folder holding files but no marker is not taken', async () => {

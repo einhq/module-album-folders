@@ -4,7 +4,8 @@
  *
  * Each album under /archive/albums is a folder under the album folders location (by default
  * `albums` beside the stored files), and each of its photos, videos and recordings a hard link
- * there to the stored file: the same bytes, no copy. The folders follow the albums one way; EiN
+ * there to the stored file: the same bytes, no copy. Private media and private albums are never
+ * there: what is made private leaves at the next pass. The folders follow the albums one way; EiN
  * never reads them, and they are read-only.
  *
  * `sync` compares the folders with the albums once, `watch` (the service) follows every change as
