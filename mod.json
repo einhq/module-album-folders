@@ -1,9 +1,9 @@
 {
   "name": "album-folders",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "description": "The albums as folders of real files on disk, for browsing outside EiN",
   "license": "MIT",
-  "coreApi": "^0.16.0",
+  "coreApi": "^0.16.9",
   "exports": {
     "./api": "./lib/api.ts"
   },

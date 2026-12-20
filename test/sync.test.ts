@@ -2,7 +2,7 @@
  * `album-folders sync` against a file store on disk: each album a read-only folder, each member a
  * hard link to its stored file, following members added, removed and deleted and albums moved;
  * media whose stored file is a link to an original elsewhere, or whose bytes are not on the disk
- * tier, left out; private media and private albums never on disk, what is made private taken out
+ * tier, left out; hidden media and hidden albums never on disk, what is made hidden taken out
  * at the next pass; a folder that is not the album folders, and a pass that would empty most of
  * them, refused.
  */
@@ -138,9 +138,8 @@ Deno.test({ name: 'album folders', sanitizeResources: false, sanitizeOps: false 
       assert(await exists(join(root, 'empty')));
     });
 
-    await t.step('private media is never linked, and what is made private leaves at the next pass, a private album with its folder', async () => {
-      const makePrivate = (path: string) => cmd.shouldSucceed(`access-set --group hidden --mode 0070 -b --drop-links --pin ${path}`);
-      await cmd.shouldSucceed('group-create hidden --gid 7501 --private');
+    await t.step('hidden media is never linked, and what is made hidden leaves at the next pass, a hidden album with its folder', async () => {
+      const makePrivate = (path: string) => cmd.shouldSucceed(`access-set --mode 0700 --hide -b --drop-links --pin ${path}`);
       await mkmedia(`${ALBUMS_ROOT}/travel/rome/files/f.jpg`);
       await mkmedia(`${ALBUMS_ROOT}/travel/rome/files/g.jpg`);
       await makePrivate(`${ALBUMS_ROOT}/travel/rome/files/g.jpg`);
@@ -165,7 +164,7 @@ Deno.test({ name: 'album folders', sanitizeResources: false, sanitizeOps: false 
       await mkmedia(`${ALBUMS_ROOT}/diary/spring/i.jpg`);
       await sync();
       assertEquals(await names(join(root, 'diary/spring')), ['i.jpg']);
-      await cmd.shouldSucceed(`access-set --group hidden --mode 0070 -b --drop-links --pin --no-recursive ${ALBUMS_ROOT}/diary`);
+      await cmd.shouldSucceed(`access-set --mode 0700 --hide -b --drop-links --pin --no-recursive ${ALBUMS_ROOT}/diary`);
       await sync();
       assert(!(await exists(join(root, 'diary'))));
     });

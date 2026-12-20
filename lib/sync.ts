@@ -10,9 +10,9 @@
  * the old system) or has no file on disk is left out: a hard link can only be made to a file on
  * the same mount.
  *
- * Private media (`isPrivateMediaMode`), seen in EiN only while its private group is on, is never
- * on disk, where anyone who reads the folders sees it: a private member is left out, and so is a
- * private album, with the albums in it, whose folders go. A member made private announces nothing a pass follows
+ * Hidden media (`isHiddenMode`), seen in EiN only by a sign-in showing hidden things, is never
+ * on disk, where anyone who reads the folders sees it: a hidden member is left out, and so is a
+ * hidden album, with the albums in it, whose folders go. A member made hidden announces nothing a pass follows
  * (`events.ts`), so its file leaves the folder at the next pass over its album, the full one at
  * the latest.
  *
@@ -20,7 +20,7 @@
  */
 
 import { dirname, join } from '@std/path';
-import { type Command, type ContainerListing, isPrivateMediaMode, NodeNotFoundError, type NodeQueryCursor, shq } from '@ein/client';
+import { type Command, type ContainerListing, isHiddenMode, NodeNotFoundError, type NodeQueryCursor, shq } from '@ein/client';
 import { ALBUMS_ROOT } from '@archive/paths';
 import type { AlbumFoldersSync, SkipReason } from '@album-folders/api';
 import { applyPlan, countFiles, ensureFolder, foldersUnder, pruneEmpty, readFolder, writeMarker } from '@album-folders/folder';
@@ -164,7 +164,7 @@ export class AlbumFolders {
     const nodes = await this.cmd.sys.vfs.getNodesByIds(this.cmd.access, listing.members.map((member) => member.id));
     const members = listing.members.filter((member) => {
       const node = nodes.get(member.id);
-      return !node || !isPrivateMediaMode(node.props.mode);
+      return !node || !isHiddenMode(node.props.mode);
     });
 
     const names = memberNames(members);
@@ -215,7 +215,7 @@ export class AlbumFolders {
     }
   }
 
-  /** The albums at and under `path` that neither are private nor lie in a private album or folder; none when it is gone. */
+  /** The albums at and under `path` that neither are hidden nor lie in a hidden album or folder; none when it is gone. */
   private async albumsWithin(path: string): Promise<Set<string>> {
     const albums = new Set<string>();
     let node;
@@ -226,38 +226,38 @@ export class AlbumFolders {
       throw error;
     }
     const hidden = new Map<string, boolean>();
-    if (node.type === 'album' && !await this.inPrivate(path, hidden)) albums.add(path);
+    if (node.type === 'album' && !await this.inHidden(path, hidden)) albums.add(path);
     if (node.type !== 'album' && node.type !== 'directory') return albums;
 
     let after: NodeQueryCursor | undefined;
     for (;;) {
       const rows = await this.cmd.sys.vfs.query(this.cmd.access, { within: path, types: ['album'], after, limit: ALBUM_PAGE });
-      for (const row of rows) if (!await this.inPrivate(row.absPath, hidden)) albums.add(row.absPath);
+      for (const row of rows) if (!await this.inHidden(row.absPath, hidden)) albums.add(row.absPath);
       if (rows.length < ALBUM_PAGE) return albums;
       after = { value: null, id: rows[rows.length - 1].id };
     }
   }
 
   /**
-   * Whether `path`, or an album or folder above it below `ALBUMS_ROOT`, is private media: whatever
-   * lies under a private one is seen only through its group, whatever its own mode. `hidden` keeps
+   * Whether `path`, or an album or folder above it below `ALBUMS_ROOT`, is hidden: whatever lies
+   * under a hidden one is hidden with it, whatever its own mode. `hidden` keeps
    * what each path was found to be, so a pass reads each folder once.
    */
-  private async inPrivate(path: string, hidden: Map<string, boolean>): Promise<boolean> {
+  private async inHidden(path: string, hidden: Map<string, boolean>): Promise<boolean> {
     if (!path.startsWith(`${ALBUMS_ROOT}/`)) return false;
     const known = hidden.get(path);
     if (known !== undefined) return known;
     const node = await this.cmd.sys.vfs.get(this.cmd.access, path).catch(() => undefined);
-    const found = (node !== undefined && isPrivateMediaMode(node.props.mode)) || await this.inPrivate(dirname(path), hidden);
+    const found = (node !== undefined && isHiddenMode(node.props.mode)) || await this.inHidden(dirname(path), hidden);
     hidden.set(path, found);
     return found;
   }
 
-  /** Whether `path` is an album that is not private nor in a private one, or holds an album, so its folder stays even when empty. */
+  /** Whether `path` is an album that is not hidden nor in a hidden one, or holds an album, so its folder stays even when empty. */
   private async standsForAlbum(path: string): Promise<boolean> {
     try {
       const node = await this.cmd.sys.vfs.get(this.cmd.access, path);
-      if (await this.inPrivate(path, new Map())) return false;
+      if (await this.inHidden(path, new Map())) return false;
       if (node.type === 'album') return true;
       return node.type === 'directory' && (await this.cmd.sys.vfs.query(this.cmd.access, { within: path, types: ['album'], limit: 1 })).length > 0;
     } catch {
