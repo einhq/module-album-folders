@@ -24,6 +24,7 @@
     "@archive/people/genealogy": "../archive/lib/people/genealogy.ts",
     "@archive/people/person": "../archive/lib/people/person.ts",
     "@archive/people/residence": "../archive/lib/people/residence.ts",
+    "@archive/people/slug": "../archive/lib/people/slug.ts",
     "@archive/staging": "../archive/lib/staging/staging.ts",
     "@archive/staging/api": "../archive/lib/staging/api.ts",
     "@archive/staging/init": "../archive/lib/staging/init.ts",
