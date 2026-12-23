@@ -13,7 +13,7 @@
  * `directory.child-attached` is not bound: it fires for every thumbnail and pipeline node of every
  * file. `file.created` and `file.deleted` are busy too, but rejected on a string test or a map
  * lookup. Nor is `file.updated`, which every pipeline step that writes a file's attributes fires: a
- * member made private, an update of its mode, leaves its folder at the next pass over its album,
+ * member made hidden, an update of its mode, leaves its folder at the next pass over its album,
  * the full one at the latest.
  */
 

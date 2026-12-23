@@ -139,14 +139,14 @@ Deno.test({ name: 'album folders', sanitizeResources: false, sanitizeOps: false 
     });
 
     await t.step('hidden media is never linked, and what is made hidden leaves at the next pass, a hidden album with its folder', async () => {
-      const makePrivate = (path: string) => cmd.shouldSucceed(`access-set --mode 0700 --hide -b --drop-links --pin ${path}`);
+      const hide = (path: string) => cmd.shouldSucceed(`access-set --mode 0700 --hide -b --drop-links --pin ${path}`);
       await mkmedia(`${ALBUMS_ROOT}/travel/rome/files/f.jpg`);
       await mkmedia(`${ALBUMS_ROOT}/travel/rome/files/g.jpg`);
-      await makePrivate(`${ALBUMS_ROOT}/travel/rome/files/g.jpg`);
+      await hide(`${ALBUMS_ROOT}/travel/rome/files/g.jpg`);
       assertEquals((await sync()).linked, 1);
       assertEquals(await names(join(root, 'travel/rome')), ['c.jpg', 'f.jpg']);
 
-      await makePrivate(`${ALBUMS_ROOT}/travel/rome/files/f.jpg`);
+      await hide(`${ALBUMS_ROOT}/travel/rome/files/f.jpg`);
       assertEquals((await sync()).removed, 1);
       assertEquals(await names(join(root, 'travel/rome')), ['c.jpg']);
 
@@ -154,11 +154,22 @@ Deno.test({ name: 'album folders', sanitizeResources: false, sanitizeOps: false 
       await mkmedia(`${ALBUMS_ROOT}/secret/h.jpg`);
       await sync();
       assertEquals(await names(join(root, 'secret')), ['h.jpg']);
-      await makePrivate(`${ALBUMS_ROOT}/secret`);
+      await hide(`${ALBUMS_ROOT}/secret`);
       await sync();
       assert(!(await exists(join(root, 'secret'))));
 
-      // An album made private alone hides the albums in it, whose own mode is unchanged.
+      // Put in a hidden album, a photo has no hidden bit of its own; linked from another album, it stays off disk.
+      await vfs.create(ADMIN_ACCESS, 'album', ALBUMS_ROOT, 'picks', { attrs: { name: 'Picks' } });
+      // The service that keeps the folders sees hidden things.
+      await cmd.shouldSucceed('hidden on --password=admin');
+      await mkmedia(`${ALBUMS_ROOT}/secret/k.jpg`);
+      await mkmedia(`${ALBUMS_ROOT}/picks/l.jpg`);
+      await mklink(`${ALBUMS_ROOT}/picks`, 'k.jpg', `${ALBUMS_ROOT}/secret/k.jpg`);
+      await sync();
+      assertEquals(await names(join(root, 'picks')), ['l.jpg']);
+      await cmd.shouldSucceed('hidden off');
+
+      // An album hidden alone hides the albums in it, whose own mode is unchanged.
       await vfs.create(ADMIN_ACCESS, 'album', ALBUMS_ROOT, 'diary', { attrs: { name: 'Diary' } });
       await vfs.create(ADMIN_ACCESS, 'album', `${ALBUMS_ROOT}/diary`, 'spring', { attrs: { name: 'Spring' } });
       await mkmedia(`${ALBUMS_ROOT}/diary/spring/i.jpg`);

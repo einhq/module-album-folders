@@ -20,7 +20,7 @@
  */
 
 import { dirname, join } from '@std/path';
-import { type Command, type ContainerListing, isHiddenMode, NodeNotFoundError, type NodeQueryCursor, shq } from '@ein/client';
+import { type Command, type ContainerListing, isHiddenMode, NodeNotFoundError, type NodeQueryCursor, shq, withoutHidden } from '@ein/client';
 import { ALBUMS_ROOT } from '@archive/paths';
 import type { AlbumFoldersSync, SkipReason } from '@album-folders/api';
 import { applyPlan, countFiles, ensureFolder, foldersUnder, pruneEmpty, readFolder, writeMarker } from '@album-folders/folder';
@@ -161,11 +161,9 @@ export class AlbumFolders {
     if (ran.code !== 0) throw new Error(`members-album: ${`${ran.stderr ?? ''}`.trim() || `exit ${ran.code}`}`);
     const listing = JSON.parse(`${ran.stdout ?? ''}`) as ContainerListing;
     if (listing.truncated) report.truncated.push(album);
-    const nodes = await this.cmd.sys.vfs.getNodesByIds(this.cmd.access, listing.members.map((member) => member.id));
-    const members = listing.members.filter((member) => {
-      const node = nodes.get(member.id);
-      return !node || !isHiddenMode(node.props.mode);
-    });
+    // What lies in a hidden album or folder, linked here, is hidden with it.
+    const shown = await this.cmd.sys.vfs.getNodesByIds(withoutHidden(this.cmd.access), listing.members.map((member) => member.id));
+    const members = listing.members.filter((member) => shown.has(member.id));
 
     const names = memberNames(members);
     const found = await mapLimit(members, STAT_CONCURRENCY, async (member) => await this.storedFile(member.id, member.path));

@@ -7,7 +7,7 @@
 import { ALBUMS_ROOT } from '@archive/paths';
 import { assertEquals } from '@std/assert';
 import { join } from '@std/path';
-import { ADMIN_ACCESS, createTestContext, testCommands } from '@ein/testing';
+import { ADMIN_ACCESS, createTestContext, PATIENCE_MS, testCommands } from '@ein/testing';
 
 const fileRoot = await Deno.makeTempDir({ prefix: 'ein-album-folders-watch-' });
 const root = join(fileRoot, 'albums');
@@ -24,7 +24,7 @@ const names = async (folder: string) => {
   return found.sort();
 };
 
-async function until(folder: string, want: string[] | undefined, what: string, timeoutMs = 20000): Promise<void> {
+async function until(folder: string, want: string[] | undefined, what: string, timeoutMs = PATIENCE_MS): Promise<void> {
   const start = Date.now();
   for (;;) {
     const found = await names(folder);
