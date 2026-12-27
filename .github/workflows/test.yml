@@ -65,6 +65,8 @@ jobs:
       - name: Type-check
         if: steps.main.outputs.passed != 'true'
         run: deno run -A scripts/check-module.ts modules/album-folders
+      # The test files share one localStorage, a SQLite file that some fail to open when they make it at
+      # the same moment, so it is made before they start (EIN-2475).
       - name: Test
         if: steps.main.outputs.passed != 'true'
-        run: deno test --allow-all --parallel modules/album-folders
+        run: deno eval 'localStorage.length' && deno test --allow-all --parallel modules/album-folders
