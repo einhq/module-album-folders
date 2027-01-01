@@ -11,6 +11,8 @@ import { ALBUMS_ROOT } from '@archive/paths';
 import { assert, assertEquals, assertRejects } from '@std/assert';
 import { join } from '@std/path';
 import type { AlbumFoldersStatus, AlbumFoldersSync } from '@album-folders/api';
+import { AlbumFolders } from '@album-folders/sync';
+import type { Command } from '@ein/client';
 import { ADMIN_ACCESS, createTestContext, testCommands } from '@ein/testing';
 
 const fileRoot = await Deno.makeTempDir({ prefix: 'ein-album-folders-' });
@@ -113,14 +115,30 @@ Deno.test({ name: 'album folders', sanitizeResources: false, sanitizeOps: false 
       assertEquals(await names(join(root, 'travel/rome')), ['c.jpg']);
     });
 
-    await t.step('media whose bytes are not on the disk tier are left out', async () => {
+    await t.step('media whose bytes are not on the safe tier are left out', async () => {
       await cmd.shouldSucceed(`mknode -t file ${ALBUMS_ROOT}/travel/rome/files/e.jpg --as mimetype=image/jpeg --tier db`);
       assertEquals((await sync()).skipped.unstored, 1);
       assertEquals(await names(join(root, 'travel/rome')), ['c.jpg']);
-      // A stored file outside the disk tier's root is on another mount, as the volatile tier is.
+      // A stored file outside the safe tier's root is on another mount, as the volatile tier is.
       const elsewhere = await client.execJson<AlbumFoldersSync>(`EIN_FILE_ROOT_PATH=${fileRoot}-other CFG_ALBUM_FOLDERS_PATH=${root} album-folders sync --dry-run`);
       assertEquals([elsewhere.linked, elsewhere.kept, elsewhere.skipped.unstored], [0, 0, 3]);
       await cmd.shouldSucceed(`rm ${ALBUMS_ROOT}/travel/rome/files/e.jpg`);
+    });
+
+    await t.step('bytes put elsewhere between two passes of one service are found again', async () => {
+      const path = `${ALBUMS_ROOT}/travel/rome/files/m.jpg`;
+      await mkmedia(path);
+      const execute = async (command: string) => ({ code: 0, stdout: JSON.stringify(await client.execJson(command.replace('JSON_OUTPUT=1 ', ''))) });
+      const folders = new AlbumFolders({ sys: { vfs }, access: ADMIN_ACCESS, env: { EIN_FILE_ROOT_PATH: fileRoot }, execute } as unknown as Command, root);
+      const pass = async () => (await folders.check(`${ALBUMS_ROOT}/travel/rome`)).linked;
+      assertEquals([await pass(), await pass()], [1, 0]);
+      const bytes = await stored(path);
+      await Deno.rename(bytes, `${bytes}.old`);
+      await Deno.copyFile(`${bytes}.old`, bytes);
+      await Deno.remove(`${bytes}.old`);
+      assertEquals([await pass(), await inode(join(root, 'travel/rome/m.jpg'))], [1, await inode(bytes)]);
+      await cmd.shouldSucceed(`rm ${path}`);
+      await sync();
     });
 
     await t.step('a pass that would empty most of the folders stops unless forced', async () => {

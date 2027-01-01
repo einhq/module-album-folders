@@ -67,17 +67,22 @@ const mapLimit = async <T, R>(items: T[], limit: number, fn: (item: T) => Promis
   return results;
 };
 
+/** Where a file's stored bytes are, and the inode there: a link to bytes kept elsewhere is left out. */
+type Stored = { source: string; ino: number } | { source: string; ino: number; skip: 'external' };
+
+/** What is at `path` on disk; undefined when nothing is, or it cannot be asked. */
+const entryOf = async (path: string): Promise<Deno.FileInfo | undefined> => await Deno.lstat(path).catch(() => undefined);
+
 export class AlbumFolders {
   /** Which albums each file was last seen in, so a deleted file's albums can be checked. */
   private readonly albumsByFile = new Map<string, Set<string>>();
   private readonly filesByAlbum = new Map<string, Set<string>>();
   /**
-   * What each file's stored bytes were found to be, by id. A file's tier is fixed and its bytes
-   * are rewritten in place, so the answer holds for as long as the file exists, and a pass after
-   * the first looks up only the files it has not seen. A file without bytes on disk is asked again,
-   * since that may be a lookup that failed.
+   * Where each file's stored bytes were found, by id, and as what. It holds while the same is at
+   * `source`, so a pass after the first asks EiN only about the files it has not seen and those whose bytes
+   * were replaced or moved to another storage tier. A file without bytes on disk is asked about each time.
    */
-  private readonly stored = new Map<string, { source: string; ino: number } | { skip: 'external' }>();
+  private readonly stored = new Map<string, Stored>();
 
   constructor(
     private readonly cmd: Command,
@@ -187,13 +192,13 @@ export class AlbumFolders {
   /** Where the bytes of the file `id` at `path` are on disk, or why it has no file to link. */
   private async storedFile(id: string, path: string): Promise<{ source: string; ino: number } | { skip: SkipReason }> {
     const known = this.stored.get(id);
-    if (known) return known;
-    const found = await this.lookUpStored(path);
-    if (!('skip' in found) || found.skip === 'external') this.stored.set(id, found as { source: string; ino: number } | { skip: 'external' });
+    const found = known && (await entryOf(known.source))?.ino === known.ino ? known : await this.lookUpStored(path);
+    if ('source' in found) this.stored.set(id, found);
+    else this.stored.delete(id);
     return found;
   }
 
-  private async lookUpStored(path: string): Promise<{ source: string; ino: number } | { skip: SkipReason }> {
+  private async lookUpStored(path: string): Promise<Stored | { skip: 'unstored' }> {
     let source: unknown;
     try {
       source = (await this.cmd.sys.vfs.stat(this.cmd.access, path)).path;
@@ -204,13 +209,10 @@ export class AlbumFolders {
     // Bytes on another tier are on another mount, which no hard link reaches.
     const diskRoot = this.cmd.env.EIN_FILE_ROOT_PATH?.replace(/\/+$/, '');
     if (diskRoot && !source.startsWith(`${diskRoot}/`)) return { skip: 'unstored' };
-    try {
-      const info = await Deno.lstat(source);
-      if (info.isSymlink) return { skip: 'external' };
-      return info.isFile && info.ino !== null ? { source, ino: info.ino } : { skip: 'unstored' };
-    } catch {
-      return { skip: 'unstored' };
-    }
+    const info = await entryOf(source);
+    if (!info || info.ino === null) return { skip: 'unstored' };
+    if (info.isSymlink) return { source, ino: info.ino, skip: 'external' };
+    return info.isFile ? { source, ino: info.ino } : { skip: 'unstored' };
   }
 
   /** The albums at and under `path` that neither are hidden nor lie in a hidden album or folder; none when it is gone. */
